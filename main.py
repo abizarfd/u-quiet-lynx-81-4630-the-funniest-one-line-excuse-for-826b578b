@@ -67,14 +67,65 @@ def write_entry(path=None):
     return target
 
 
+def audit_variants():
+    """Audit every candidate against the gate and the joke rules.
+
+    Written for this entry: besides the hard gate (one line, at most
+    200 characters, non-empty, all variants distinct), it checks the
+    craft rules the winner was picked by -- a named human in the
+    scene, a concrete weekday obligation as the closing beat, and no
+    saturated cake/card/calendar cluster words in the chosen line.
+    Returns True only when every check passes.
+    """
+    problems = []
+    seen = set()
+    for number, variant in enumerate(VARIANTS, start=1):
+        if variant in seen:
+            problems.append("variant %d duplicates an earlier one" % number)
+        seen.add(variant)
+        if "\n" in variant:
+            problems.append("variant %d spans more than one line" % number)
+        if not variant.strip():
+            problems.append("variant %d is empty" % number)
+        if len(variant) > MAX_CHARS:
+            problems.append(
+                "variant %d is %d chars, over the %d limit"
+                % (number, len(variant), MAX_CHARS)
+            )
+    winner = chosen_line()
+    if "Mrs. Alvarez" not in winner:
+        problems.append("winner lost its named human, Mrs. Alvarez")
+    if "every Sunday" not in winner:
+        problems.append("winner lost its Sunday soup obligation")
+    for saturated in ("cake", "card", "calendar"):
+        if saturated in winner.lower():
+            problems.append("winner fell into the %s cluster" % saturated)
+    if not winner.rstrip().endswith("Sunday."):
+        problems.append("winner must close on the Sunday twist")
+    for number, variant in enumerate(VARIANTS, start=1):
+        marker = "winner" if number - 1 == WINNER_INDEX else "loser "
+        print(
+            "%s variant %d: %d/%d chars, %d words"
+            % (marker, number, len(variant), MAX_CHARS, len(variant.split()))
+        )
+    if problems:
+        for problem in problems:
+            print("AUDIT FAIL: " + problem)
+        return False
+    print("AUDIT OK: gate and craft rules all pass")
+    return True
+
+
 def main(argv=None):
     args = list(sys.argv[1:] if argv is None else argv)
+    if args == ["--audit"]:
+        return 0 if audit_variants() else 1
     if args == ["--list"]:
         for number, variant in enumerate(VARIANTS, start=1):
             print("%d. (%d chars) %s" % (number, len(variant), variant))
         return 0
     if args:
-        print("usage: main.py [--list]", file=sys.stderr)
+        print("usage: main.py [--list | --audit]", file=sys.stderr)
         return 2
     write_entry()
     return 0
